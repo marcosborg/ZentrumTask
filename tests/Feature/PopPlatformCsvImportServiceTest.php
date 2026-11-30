@@ -7,6 +7,7 @@ use App\Models\DriverBillingProfile;
 use App\Models\DriverSettlement;
 use App\Models\PlatformDriverBalance;
 use App\Models\User;
+use App\Models\VehicleAllocation;
 use App\Services\DriverSettlementCalculator;
 use App\Services\PlatformDriverBalanceAllocator;
 use App\Services\PopPlatformCsvImportService;
@@ -35,6 +36,12 @@ it('allocates POP by registered name and pays the reported net and tips once', f
     $driver = Driver::factory()->create(['name' => 'Érica da Silva', 'pop_driver_name' => 'ÉRICA SILVA']);
     DriverBillingProfile::factory()->create([
         'driver_id' => $driver->id, 'valid_from' => '2026-01-01', 'percent_driver' => 60, 'percent_company' => 40,
+    ]);
+    VehicleAllocation::factory()->create([
+        'driver_id' => $driver->id,
+        'starts_at' => '2026-11-09 00:00:00',
+        'ends_at' => '2026-11-15 23:59:59',
+        'status' => 'closed',
     ]);
 
     $service = app(PopPlatformCsvImportService::class);

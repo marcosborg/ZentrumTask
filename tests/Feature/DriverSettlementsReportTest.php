@@ -9,6 +9,7 @@ use App\Models\DriverParticipation;
 use App\Models\DriverSettlement;
 use App\Models\PlatformDriverBalance;
 use App\Models\Vehicle;
+use App\Models\VehicleAllocation;
 use App\Models\VehicleWeeklyMileage;
 use App\Services\DriverSettlementCalculator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -511,6 +512,19 @@ it('recalculates only one driver settlement without changing the others', functi
     $driverOne = Driver::factory()->create();
     $driverTwo = Driver::factory()->create();
 
+    VehicleAllocation::factory()->create([
+        'driver_id' => $driverOne->id,
+        'starts_at' => '2026-02-02 00:00:00',
+        'ends_at' => '2026-02-08 23:59:59',
+        'status' => 'closed',
+    ]);
+    VehicleAllocation::factory()->create([
+        'driver_id' => $driverTwo->id,
+        'starts_at' => '2026-02-02 00:00:00',
+        'ends_at' => '2026-02-08 23:59:59',
+        'status' => 'closed',
+    ]);
+
     DriverBillingProfile::factory()->create([
         'driver_id' => $driverOne->id,
         'active' => true,
@@ -616,6 +630,13 @@ it('shows the protected extra km expense in the report', function (bool $hasPrev
         'make' => 'Toyota',
         'model' => 'Corolla',
         'status' => 'available',
+    ]);
+    VehicleAllocation::factory()->create([
+        'vehicle_id' => $vehicle->id,
+        'driver_id' => $driver->id,
+        'starts_at' => '2026-04-13 00:00:00',
+        'ends_at' => '2026-04-19 23:59:59',
+        'status' => 'closed',
     ]);
 
     DriverBillingProfile::factory()->create([

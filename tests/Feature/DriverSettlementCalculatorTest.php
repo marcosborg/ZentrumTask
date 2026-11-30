@@ -17,6 +17,17 @@ use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 
+function assignRentalVehicleForCalculatorTest(Driver $driver, string $startsAt, string $endsAt, ?Vehicle $vehicle = null): VehicleAllocation
+{
+    return VehicleAllocation::factory()->create([
+        'vehicle_id' => ($vehicle ?? Vehicle::factory()->create())->id,
+        'driver_id' => $driver->id,
+        'starts_at' => $startsAt,
+        'ends_at' => $endsAt,
+        'status' => 'closed',
+    ]);
+}
+
 it('adds Tesla charging costs to settlements from the configured start week', function () {
     $driver = Driver::factory()->create();
     $vehicle = Vehicle::factory()->create();
@@ -130,6 +141,7 @@ it('does not add Tesla charging costs before the configured start week', functio
 
 it('calculates settlement with tips excluded from percentage and added at the end', function () {
     $driver = Driver::factory()->create();
+    assignRentalVehicleForCalculatorTest($driver, '2026-02-02 00:00:00', '2026-02-08 23:59:59');
 
     DriverBillingProfile::factory()->create([
         'driver_id' => $driver->id,
@@ -184,6 +196,7 @@ it('calculates settlement with tips excluded from percentage and added at the en
 
 it('applies carry over before computing amount due', function () {
     $driver = Driver::factory()->create();
+    assignRentalVehicleForCalculatorTest($driver, '2026-02-02 00:00:00', '2026-02-08 23:59:59');
 
     DriverBillingProfile::factory()->create([
         'driver_id' => $driver->id,
@@ -243,6 +256,7 @@ it('applies carry over before computing amount due', function () {
 
 it('applies vat after carry over when driver delivers vat', function () {
     $driver = Driver::factory()->create();
+    assignRentalVehicleForCalculatorTest($driver, '2026-02-02 00:00:00', '2026-02-08 23:59:59');
 
     DriverBillingProfile::factory()->create([
         'driver_id' => $driver->id,
@@ -434,6 +448,7 @@ it('adds extra km charges based on billing profile limit and rate', function () 
         'model' => 'Megane',
         'status' => 'available',
     ]);
+    assignRentalVehicleForCalculatorTest($driver, '2026-02-02 00:00:00', '2026-02-08 23:59:59', $vehicle);
 
     DriverBillingProfile::factory()->create([
         'driver_id' => $driver->id,
@@ -565,6 +580,7 @@ it('does not charge extra km from an older reading or above sixty euros', functi
         'model' => 'Corolla',
         'status' => 'available',
     ]);
+    assignRentalVehicleForCalculatorTest($driver, '2026-04-06 00:00:00', '2026-04-12 23:59:59', $vehicle);
 
     DriverBillingProfile::factory()->create([
         'driver_id' => $driver->id,
@@ -628,8 +644,8 @@ it('does not charge extra km from an older reading or above sixty euros', functi
     expect($result['created'])->toBe(1)
         ->and((float) data_get($settlement->rules_snapshot, 'extra_km_total'))->toBe(0.0)
         ->and($settlement->expenses_total)->toBe('0.00')
-        ->and($settlement->amount_payable)->toBe('1230.00')
-        ->and($settlement->amount_due)->toBe('1230.00');
+        ->and($settlement->amount_payable)->toBe('768.75')
+        ->and($settlement->amount_due)->toBe('768.75');
 });
 
 it('treats imported weekly mileage as the week total even when a previous reading exists', function () {
@@ -640,6 +656,7 @@ it('treats imported weekly mileage as the week total even when a previous readin
         'model' => 'Prius',
         'status' => 'available',
     ]);
+    assignRentalVehicleForCalculatorTest($driver, '2026-04-13 00:00:00', '2026-04-19 23:59:59', $vehicle);
 
     DriverBillingProfile::factory()->create([
         'driver_id' => $driver->id,

@@ -72,6 +72,7 @@ class DriverSettlementCalculator
             ->values();
         $driversById = Driver::query()->whereIn('id', $driverIds)->get()->keyBy('id');
         $allocationsByDriver = VehicleAllocation::query()
+            ->forOperation(\App\Enums\TvdeOperation::Rental)
             ->whereIn('driver_id', $driverIds)
             ->where('starts_at', '<=', $end)
             ->where(function ($query) use ($start): void {
@@ -98,6 +99,22 @@ class DriverSettlementCalculator
 
             $participation = app(ParticipationService::class)->resolve((int) $driverId, $start, $end);
             if ($participation?->operation !== \App\Enums\TvdeOperation::Rental) {
+                continue;
+            }
+            $driverAllocations = $allocationsByDriver
+                ->get((int) $driverId, collect())
+                ->where('driver_participation_id', $participation->id)
+                ->values();
+
+            if ($driverAllocations->isEmpty()) {
+                $skipped++;
+                Log::info('Settlement skip: no vehicle allocation during period', [
+                    'driver_id' => $driverId,
+                    'driver_participation_id' => $participation->id,
+                    'period_start' => $start->toDateString(),
+                    'period_end' => $end->toDateString(),
+                ]);
+
                 continue;
             }
             $driverBalances = $grouped->get($driverId, collect());
@@ -166,7 +183,7 @@ class DriverSettlementCalculator
                 $start,
                 $end,
                 collect([$profile]),
-                $allocationsByDriver->get((int) $driverId, collect())
+                $driverAllocations
             );
             $rentTotal = round((float) ($billing['rent_total'] ?? 0), 2);
 
