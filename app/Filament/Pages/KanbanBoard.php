@@ -624,40 +624,35 @@ TEXT;
         $message = <<<TEXT
 {$greeting}
 
-Obrigado pelo seu interesse em trabalhar com a Zentrum TVDE.
+Obrigado pelo seu interesse em trabalhar connosco!
 
-Temos apenas duas viaturas em stock.
+Temos várias viaturas elétricas disponíveis para aluguer, todas com excelente autonomia.
 
-Temos duas opções para o aluguer da viatura:
+🚗 *Tesla Model 3*
+• Standard Range — *325 € por semana*
+• Long Range — *375 € por semana*
 
-🚗 Viatura: Tesla Model 3
+Também temos disponíveis o *MG4* e o *Hyundai Kauai*.
 
-Standard Range:
-💶 Aluguer semanal: 325 €
-🛣️ Quilometragem incluída: 2.000 km por semana
+📍 *Local de recolha* — Ovar
+🔒 *Caução* — pagamento em prestações
 
-Long Range:
-💶 Aluguer semanal: 375 €
-🛣️ Quilometragem incluída: 2.500 km por semana
+A nossa equipa explicará as restantes condições do aluguer durante o contacto.
 
-📍 Recolha da viatura: Santa Maria da Feira
-➕ Quilómetros adicionais: 0,12 € por km
-🔒 Caução particionada
+📄 *Documentos para avançar com a candidatura*
 
-As restantes condições do aluguer são explicadas pela nossa equipa durante o contacto.
+Envie, por favor, para este WhatsApp fotografias ou cópias legíveis dos seguintes documentos:
 
-Para avançarmos com a análise e preparação do processo, deverá enviar para este WhatsApp fotografias ou cópias legíveis dos seguintes documentos:
+• Cartão de Cidadão ou título de residência (frente e verso)
+• Carta de condução (frente e verso)
+• Certificado ou cartão de motorista TVDE
+• Comprovativo de residência atualizado
 
-- Cartão de Cidadão ou título de residência — frente e verso;
-- carta de condução — frente e verso;
-- certificado/cartão de motorista TVDE;
-- comprovativo de residência atualizado.
+Depois de verificarmos a documentação, o nosso gestor de frota entrará em contacto para explicar os próximos passos e combinar consigo os detalhes da contratação e da entrega da viatura.
 
-Depois de recebermos e verificarmos a documentação, será contactado pelo nosso gestor de frota, que explicará os passos seguintes e combinará consigo o processo de contratação e entrega da viatura.
+Se tiver alguma questão, pode responder por aqui.
 
-Se tiver alguma questão, estamos disponíveis para ajudar.
-
-Zentrum TVDE
+*Equipa TVDE*
 TEXT;
 
         return 'whatsapp://send?phone='.$phone.'&text='.rawurlencode($message);
