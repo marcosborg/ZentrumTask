@@ -1,6 +1,7 @@
 <?php
 
 use App\Filament\Pages\DriverSettlementsReport;
+use App\Mail\DriverSettlementSummaryMail;
 use App\Models\Driver;
 use App\Models\DriverAdjustment;
 use App\Models\DriverBalance;
@@ -8,6 +9,7 @@ use App\Models\DriverBillingProfile;
 use App\Models\DriverParticipation;
 use App\Models\DriverSettlement;
 use App\Models\PlatformDriverBalance;
+use App\Models\SettlementEmailLog;
 use App\Models\Vehicle;
 use App\Models\VehicleAllocation;
 use App\Models\VehicleWeeklyMileage;
@@ -15,6 +17,7 @@ use App\Services\DriverSettlementCalculator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -43,6 +46,75 @@ function createReportSettlement(array $attributes = []): DriverSettlement
         'rules_snapshot' => [],
     ], $attributes));
 }
+
+it('sends emails only for the selected settlements', function () {
+    $this->actingAs(\App\Models\User::factory()->create());
+    config()->set('mail.settlement_delivery_mode', 'production');
+    config()->set('mail.settlement_copy_recipient', null);
+    Mail::fake();
+
+    $first = createReportSettlement([
+        'driver' => Driver::factory()->create(['email' => 'first@example.test']),
+    ]);
+    $second = createReportSettlement([
+        'driver' => Driver::factory()->create(['email' => 'second@example.test']),
+    ]);
+    $notSelected = createReportSettlement([
+        'driver' => Driver::factory()->create(['email' => 'not-selected@example.test']),
+    ]);
+
+    Livewire::test(DriverSettlementsReport::class, [
+        'filtersForm' => ['period_start' => '2026-05-04', 'period_end' => '2026-05-10'],
+    ])
+        ->assertTableBulkActionExists(
+            'sendSelectedSettlementEmails',
+            fn (\Filament\Actions\BulkAction $action): bool => $action->isConfirmationRequired()
+                && $action->getLabel() === 'Enviar selecionados',
+        )
+        ->mountTableBulkAction('sendSelectedSettlementEmails', [$first, $second])
+        ->assertMountedActionModalSee('2 settlements selecionados')
+        ->callMountedTableBulkAction()
+        ->assertHasNoTableBulkActionErrors();
+
+    Mail::assertSent(DriverSettlementSummaryMail::class, 'first@example.test');
+    Mail::assertSent(DriverSettlementSummaryMail::class, 'second@example.test');
+    Mail::assertNotSent(DriverSettlementSummaryMail::class, 'not-selected@example.test');
+    Mail::assertSentCount(2);
+
+    expect($first->refresh()->email_sent_count)->toBe(1)
+        ->and($second->refresh()->email_sent_count)->toBe(1)
+        ->and($notSelected->refresh()->email_sent_count)->toBe(0)
+        ->and(SettlementEmailLog::query()->pluck('driver_settlement_id')->sort()->values()->all())
+        ->toBe(collect([$first->id, $second->id])->sort()->values()->all());
+});
+
+it('skips a selected settlement without a valid recipient', function () {
+    $this->actingAs(\App\Models\User::factory()->create());
+    config()->set('mail.settlement_delivery_mode', 'production');
+    config()->set('mail.settlement_copy_recipient', null);
+    Mail::fake();
+
+    $valid = createReportSettlement([
+        'driver' => Driver::factory()->create(['email' => 'valid@example.test']),
+    ]);
+    $invalid = createReportSettlement([
+        'driver' => Driver::factory()->create(['email' => 'invalid-email']),
+    ]);
+
+    Livewire::test(DriverSettlementsReport::class, [
+        'filtersForm' => ['period_start' => '2026-05-04', 'period_end' => '2026-05-10'],
+    ])
+        ->callTableBulkAction('sendSelectedSettlementEmails', [$valid, $invalid])
+        ->assertHasNoTableBulkActionErrors();
+
+    Mail::assertSent(DriverSettlementSummaryMail::class, 'valid@example.test');
+    Mail::assertSentCount(1);
+
+    expect($valid->refresh()->email_sent_count)->toBe(1)
+        ->and($invalid->refresh()->email_sent_count)->toBe(0)
+        ->and(SettlementEmailLog::query()->count())->toBe(1)
+        ->and(SettlementEmailLog::query()->sole()->driver_settlement_id)->toBe($valid->id);
+});
 
 it('shows original file amounts only in the two specified platform columns', function () {
     $this->actingAs(\App\Models\User::factory()->create());

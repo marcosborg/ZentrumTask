@@ -19,6 +19,7 @@ use App\Services\DriverSettlementCalculator;
 use App\Services\SettlementBillingResolver;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -39,6 +40,7 @@ use Filament\Tables\Table;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -570,6 +572,9 @@ class DriverSettlementsReport extends Page implements HasTable
                 $this->viewDetailsAction(),
                 $this->deleteSettlementAction(),
             ])
+            ->toolbarActions([
+                $this->sendSelectedSettlementEmailsAction(),
+            ])
             ->defaultSort('period_start', 'desc');
     }
 
@@ -703,26 +708,18 @@ class DriverSettlementsReport extends Page implements HasTable
                     $query->where('driver_id', $filters['driver_id']);
                 }
 
-                $sent = 0;
-                $failed = 0;
-                $skipped = 0;
+                $result = [
+                    'selected' => 0,
+                    'sent' => 0,
+                    'failed' => 0,
+                    'skipped' => 0,
+                ];
 
-                $query->orderBy('id')->chunkById(50, function ($rows) use (&$sent, &$failed, &$skipped): void {
-                    foreach ($rows as $row) {
-                        $recipient = $this->settlementRecipientForRecord($row);
+                $query->orderBy('id')->chunkById(50, function ($rows) use (&$result): void {
+                    $chunkResult = $this->sendSettlementEmails($rows);
 
-                        if (! $recipient) {
-                            $skipped++;
-
-                            continue;
-                        }
-
-                        try {
-                            $this->sendSettlementEmail($row, $recipient);
-                            $sent++;
-                        } catch (Throwable) {
-                            $failed++;
-                        }
+                    foreach ($result as $key => $value) {
+                        $result[$key] = $value + $chunkResult[$key];
                     }
                 });
 
@@ -731,9 +728,46 @@ class DriverSettlementsReport extends Page implements HasTable
                 Notification::make()
                     ->success()
                     ->title('Envio concluido')
-                    ->body("Enviados: {$sent} | Falhas: {$failed} | Ignorados: {$skipped} | Modo: ".$this->settlementDeliveryMode())
+                    ->body("Enviados: {$result['sent']} | Falhas: {$result['failed']} | Ignorados: {$result['skipped']} | Modo: ".$this->settlementDeliveryMode())
                     ->send();
             });
+    }
+
+    private function sendSelectedSettlementEmailsAction(): BulkAction
+    {
+        return BulkAction::make('sendSelectedSettlementEmails')
+            ->label('Enviar selecionados')
+            ->icon(Heroicon::OutlinedEnvelope)
+            ->color('info')
+            ->requiresConfirmation()
+            ->modalHeading('Enviar settlements selecionados')
+            ->modalDescription(function (Collection $records): string {
+                $count = $records->count();
+                $settlementLabel = $count === 1 ? 'settlement selecionado' : 'settlements selecionados';
+
+                return "Confirma o envio de {$count} {$settlementLabel}? Apenas os registos assinalados serao processados. Modo: ".$this->settlementDeliveryMode().'.';
+            })
+            ->modalSubmitActionLabel('Enviar selecionados')
+            ->action(function (Collection $records): void {
+                $result = $this->sendSettlementEmails($records->sortBy('id'));
+
+                $this->resetTable();
+
+                $notification = Notification::make()
+                    ->title('Envio dos selecionados concluido')
+                    ->body("Selecionados: {$result['selected']} | Enviados: {$result['sent']} | Falhas: {$result['failed']} | Ignorados: {$result['skipped']} | Modo: ".$this->settlementDeliveryMode());
+
+                if ($result['failed'] > 0) {
+                    $notification->danger();
+                } elseif ($result['sent'] > 0) {
+                    $notification->success();
+                } else {
+                    $notification->warning();
+                }
+
+                $notification->send();
+            })
+            ->deselectRecordsAfterCompletion();
     }
 
     public function recalculateSettlement(DriverSettlement $record): array
@@ -1058,6 +1092,47 @@ class DriverSettlementsReport extends Page implements HasTable
                 throw $exception;
             }
         });
+    }
+
+    /**
+     * @param  iterable<int, DriverSettlement>  $records
+     * @return array{selected: int, sent: int, failed: int, skipped: int}
+     */
+    private function sendSettlementEmails(iterable $records): array
+    {
+        $result = [
+            'selected' => 0,
+            'sent' => 0,
+            'failed' => 0,
+            'skipped' => 0,
+        ];
+
+        foreach ($records as $record) {
+            $result['selected']++;
+
+            if ($record->operation !== 'rental') {
+                $result['skipped']++;
+
+                continue;
+            }
+
+            $recipient = $this->settlementRecipientForRecord($record);
+
+            if (! $recipient) {
+                $result['skipped']++;
+
+                continue;
+            }
+
+            try {
+                $this->sendSettlementEmail($record, $recipient);
+                $result['sent']++;
+            } catch (Throwable) {
+                $result['failed']++;
+            }
+        }
+
+        return $result;
     }
 
     /**
