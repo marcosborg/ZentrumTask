@@ -411,6 +411,7 @@ class DriverSettlementCalculator
     private function sumViaVerdeExpensesForDriver(int $driverId, Carbon $start, Carbon $end): float
     {
         $total = ViaVerdeTransaction::query()
+            ->includedInSettlements()
             ->whereBetween('occurred_at', [$start, $end])
             ->where(function (Builder $query) use ($driverId): void {
                 $query

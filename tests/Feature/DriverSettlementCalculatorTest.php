@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\VatRefundMode;
+use App\Filament\Pages\DriverSettlementsReport;
 use App\Models\Driver;
 use App\Models\DriverBillingProfile;
 use App\Models\DriverSettlement;
@@ -401,6 +402,9 @@ it('calculates prio and via verde by allocation day window excluding only paused
         'amount' => 1.00,
         'external_ref' => 'V-1',
         'assignment_status' => 'unassigned_driver',
+        'settlement_excluded_at' => '2026-03-02 09:00:00',
+        'settlement_excluded_driver_id' => $driver->id,
+        'settlement_exclusion_reason' => 'Vehicle and Via Verde device exchanged',
         'vehicle_id' => $vehicle->id,
         'driver_id' => null,
         'imported_at' => now(),
@@ -435,9 +439,92 @@ it('calculates prio and via verde by allocation day window excluding only paused
         ->firstOrFail();
 
     expect($result['created'])->toBe(1)
-        ->and($settlement->expenses_total)->toBe('44.00')
-        ->and($settlement->amount_payable)->toBe('16.00')
-        ->and($settlement->amount_due)->toBe('16.00');
+        ->and($settlement->expenses_total)->toBe('43.00')
+        ->and($settlement->amount_payable)->toBe('17.00')
+        ->and($settlement->amount_due)->toBe('17.00');
+
+    $recalculation = app(DriverSettlementsReport::class)->recalculateSettlement($settlement);
+    $recalculatedSettlement = DriverSettlement::query()
+        ->where('driver_id', $driver->id)
+        ->whereDate('period_start', '2026-02-23')
+        ->whereDate('period_end', '2026-03-01')
+        ->firstOrFail();
+    $detailsMethod = new ReflectionMethod(DriverSettlementsReport::class, 'viaVerdeExpensesForSettlement');
+    $viaVerdeDetails = $detailsMethod->invoke(app(DriverSettlementsReport::class), $recalculatedSettlement);
+
+    expect($recalculation)->toMatchArray([
+        'deleted' => 1,
+        'created' => 1,
+        'skipped' => 0,
+        'missing_profiles' => 0,
+    ])
+        ->and($recalculatedSettlement->expenses_total)->toBe('43.00')
+        ->and($viaVerdeDetails['count'])->toBe(1)
+        ->and($viaVerdeDetails['total'])->toBe(3.0);
+});
+
+it('does not transfer an excluded via verde expense to another driver', function () {
+    $excludedDriver = Driver::factory()->create();
+    $otherDriver = Driver::factory()->create();
+    $excludedVehicle = Vehicle::factory()->create();
+    $otherVehicle = Vehicle::factory()->create();
+
+    foreach ([$excludedDriver, $otherDriver] as $driver) {
+        DriverBillingProfile::factory()->create([
+            'driver_id' => $driver->id,
+            'active' => true,
+            'valid_from' => '2026-02-01',
+            'valid_to' => null,
+        ]);
+    }
+
+    assignRentalVehicleForCalculatorTest($excludedDriver, '2026-02-23 00:00:00', '2026-03-01 23:59:59', $excludedVehicle);
+    assignRentalVehicleForCalculatorTest($otherDriver, '2026-02-23 00:00:00', '2026-03-01 23:59:59', $otherVehicle);
+
+    foreach ([$excludedDriver, $otherDriver] as $driver) {
+        DB::table('platform_driver_balances')->insert([
+            'platform' => 'bolt',
+            'driver_code' => 'driver-'.$driver->id,
+            'driver_id' => $driver->id,
+            'period_start' => '2026-02-23',
+            'period_end' => '2026-03-01',
+            'net_amount' => 100.00,
+            'tips_amount' => 0.00,
+            'source_file' => 'test.csv',
+            'imported_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    ViaVerdeTransaction::query()->create([
+        'occurred_at' => '2026-02-25 12:00:00',
+        'amount' => 5.00,
+        'external_ref' => 'excluded-expense',
+        'assignment_status' => 'ok',
+        'settlement_excluded_at' => '2026-03-02 09:00:00',
+        'settlement_excluded_driver_id' => $excludedDriver->id,
+        'settlement_exclusion_reason' => 'Vehicle and Via Verde device exchanged',
+        'vehicle_id' => $excludedVehicle->id,
+        'driver_id' => $excludedDriver->id,
+        'imported_at' => now(),
+    ]);
+
+    ViaVerdeTransaction::query()->create([
+        'occurred_at' => '2026-02-25 13:00:00',
+        'amount' => 7.00,
+        'external_ref' => 'included-expense',
+        'assignment_status' => 'ok',
+        'vehicle_id' => $otherVehicle->id,
+        'driver_id' => $otherDriver->id,
+        'imported_at' => now(),
+    ]);
+
+    app(DriverSettlementCalculator::class)->calculate('2026-02-23', '2026-03-01');
+
+    expect(DriverSettlement::query()->where('driver_id', $excludedDriver->id)->value('expenses_total'))->toBe('0.00')
+        ->and(DriverSettlement::query()->where('driver_id', $otherDriver->id)->value('expenses_total'))->toBe('7.00')
+        ->and((float) DriverSettlement::query()->sum('expenses_total'))->toBe(7.0);
 });
 
 it('adds extra km charges based on billing profile limit and rate', function () {

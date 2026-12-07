@@ -174,6 +174,12 @@ it('keeps the original date and assignment when the same via verde csv is import
 
     $service = app(ViaVerdeCsvImportService::class);
     $firstResult = $service->import($csvPath);
+    $excludedAt = Carbon::parse('2026-03-10 09:00:00');
+    ViaVerdeTransaction::query()->sole()->forceFill([
+        'settlement_excluded_at' => $excludedAt,
+        'settlement_excluded_driver_id' => $driver->id,
+        'settlement_exclusion_reason' => 'Vehicle and Via Verde device exchanged',
+    ])->save();
     $secondResult = $service->import($csvPath);
     $transaction = ViaVerdeTransaction::query()->sole();
 
@@ -183,7 +189,10 @@ it('keeps the original date and assignment when the same via verde csv is import
         ->and(ViaVerdeTransaction::query()->count())->toBe(1)
         ->and($transaction->occurred_at?->format('Y-m-d H:i:s'))->toBe('2026-03-05 11:20:52')
         ->and($transaction->driver_id)->toBe($driver->id)
-        ->and($transaction->assignment_status)->toBe('ok');
+        ->and($transaction->assignment_status)->toBe('ok')
+        ->and($transaction->settlement_excluded_at?->format('Y-m-d H:i:s'))->toBe($excludedAt->format('Y-m-d H:i:s'))
+        ->and($transaction->settlement_excluded_driver_id)->toBe($driver->id)
+        ->and($transaction->settlement_exclusion_reason)->toBe('Vehicle and Via Verde device exchanged');
 });
 
 it('repairs via verde occurred_at and assignment from raw row', function () {
