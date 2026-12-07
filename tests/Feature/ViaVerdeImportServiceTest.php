@@ -147,6 +147,45 @@ it('imports via verde csv with separate date and time columns including seconds'
         ->and($transaction->assignment_status)->toBe('ok');
 });
 
+it('keeps the original date and assignment when the same via verde csv is imported again', function () {
+    $driver = Driver::factory()->create();
+
+    $vehicle = Vehicle::query()->create([
+        'license_plate' => 'AA-11-BB',
+        'make' => 'Test',
+        'model' => 'Vehicle',
+        'status' => 'available',
+    ]);
+
+    VehicleAllocation::query()->create([
+        'vehicle_id' => $vehicle->id,
+        'driver_id' => $driver->id,
+        'starts_at' => Carbon::parse('2026-03-05 00:00:00'),
+        'ends_at' => Carbon::parse('2026-03-05 23:59:59'),
+        'status' => 'ended',
+    ]);
+
+    $csvPath = storage_path('framework/testing/via-verde-'.Str::random(8).'.csv');
+
+    file_put_contents($csvPath, implode("\n", [
+        'Entry Date;Entry Point;Exit Point;Service Description;Liquid Value;License Plate',
+        '2026-03-05 11:20:52;PQ Aeroporto P2;PQ Aeroporto P2;Estacionamento;1,30;AA-11-BB',
+    ]));
+
+    $service = app(ViaVerdeCsvImportService::class);
+    $firstResult = $service->import($csvPath);
+    $secondResult = $service->import($csvPath);
+    $transaction = ViaVerdeTransaction::query()->sole();
+
+    expect($firstResult['inserted'])->toBe(1)
+        ->and($secondResult['inserted'])->toBe(0)
+        ->and($secondResult['updated'])->toBe(1)
+        ->and(ViaVerdeTransaction::query()->count())->toBe(1)
+        ->and($transaction->occurred_at?->format('Y-m-d H:i:s'))->toBe('2026-03-05 11:20:52')
+        ->and($transaction->driver_id)->toBe($driver->id)
+        ->and($transaction->assignment_status)->toBe('ok');
+});
+
 it('repairs via verde occurred_at and assignment from raw row', function () {
     $wrongDriver = Driver::factory()->create();
     $rightDriver = Driver::factory()->create();
