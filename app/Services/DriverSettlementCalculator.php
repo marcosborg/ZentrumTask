@@ -376,6 +376,7 @@ class DriverSettlementCalculator
     private function sumPrioExpensesForDriver(int $driverId, Carbon $start, Carbon $end): float
     {
         $total = PrioTransaction::query()
+            ->includedInSettlements()
             ->whereBetween('occurred_at', [$start, $end])
             ->where(function (Builder $query) use ($driverId): void {
                 $query

@@ -370,6 +370,9 @@ it('calculates prio and via verde by allocation day window excluding only paused
         'id_usage' => 'U-1',
         'net_amount' => 10.00,
         'assignment_status' => 'unassigned_driver',
+        'settlement_excluded_at' => '2026-03-02 09:00:00',
+        'settlement_excluded_driver_id' => $driver->id,
+        'settlement_exclusion_reason' => 'Driver does not use PRIO',
         'vehicle_id' => $vehicle->id,
         'driver_id' => null,
         'imported_at' => now(),
@@ -439,9 +442,9 @@ it('calculates prio and via verde by allocation day window excluding only paused
         ->firstOrFail();
 
     expect($result['created'])->toBe(1)
-        ->and($settlement->expenses_total)->toBe('43.00')
-        ->and($settlement->amount_payable)->toBe('17.00')
-        ->and($settlement->amount_due)->toBe('17.00');
+        ->and($settlement->expenses_total)->toBe('33.00')
+        ->and($settlement->amount_payable)->toBe('27.00')
+        ->and($settlement->amount_due)->toBe('27.00');
 
     $recalculation = app(DriverSettlementsReport::class)->recalculateSettlement($settlement);
     $recalculatedSettlement = DriverSettlement::query()
@@ -451,6 +454,8 @@ it('calculates prio and via verde by allocation day window excluding only paused
         ->firstOrFail();
     $detailsMethod = new ReflectionMethod(DriverSettlementsReport::class, 'viaVerdeExpensesForSettlement');
     $viaVerdeDetails = $detailsMethod->invoke(app(DriverSettlementsReport::class), $recalculatedSettlement);
+    $prioDetailsMethod = new ReflectionMethod(DriverSettlementsReport::class, 'prioExpensesForSettlement');
+    $prioDetails = $prioDetailsMethod->invoke(app(DriverSettlementsReport::class), $recalculatedSettlement);
 
     expect($recalculation)->toMatchArray([
         'deleted' => 1,
@@ -458,12 +463,14 @@ it('calculates prio and via verde by allocation day window excluding only paused
         'skipped' => 0,
         'missing_profiles' => 0,
     ])
-        ->and($recalculatedSettlement->expenses_total)->toBe('43.00')
+        ->and($recalculatedSettlement->expenses_total)->toBe('33.00')
         ->and($viaVerdeDetails['count'])->toBe(1)
-        ->and($viaVerdeDetails['total'])->toBe(3.0);
+        ->and($viaVerdeDetails['total'])->toBe(3.0)
+        ->and($prioDetails['count'])->toBe(1)
+        ->and($prioDetails['total'])->toBe(30.0);
 });
 
-it('does not transfer an excluded via verde expense to another driver', function () {
+it('does not transfer excluded vehicle expenses to another driver', function () {
     $excludedDriver = Driver::factory()->create();
     $otherDriver = Driver::factory()->create();
     $excludedVehicle = Vehicle::factory()->create();
@@ -510,6 +517,31 @@ it('does not transfer an excluded via verde expense to another driver', function
         'imported_at' => now(),
     ]);
 
+    PrioTransaction::query()->create([
+        'occurred_at' => '2026-02-25 12:30:00',
+        'card_code' => 'excluded-card',
+        'id_usage' => 'excluded-usage',
+        'net_amount' => 9.00,
+        'assignment_status' => 'ok',
+        'settlement_excluded_at' => '2026-03-02 09:00:00',
+        'settlement_excluded_driver_id' => $excludedDriver->id,
+        'settlement_exclusion_reason' => 'Driver does not use PRIO',
+        'vehicle_id' => $excludedVehicle->id,
+        'driver_id' => $excludedDriver->id,
+        'imported_at' => now(),
+    ]);
+
+    PrioTransaction::query()->create([
+        'occurred_at' => '2026-02-25 13:30:00',
+        'card_code' => 'included-card',
+        'id_usage' => 'included-usage',
+        'net_amount' => 11.00,
+        'assignment_status' => 'ok',
+        'vehicle_id' => $otherVehicle->id,
+        'driver_id' => $otherDriver->id,
+        'imported_at' => now(),
+    ]);
+
     ViaVerdeTransaction::query()->create([
         'occurred_at' => '2026-02-25 13:00:00',
         'amount' => 7.00,
@@ -523,8 +555,8 @@ it('does not transfer an excluded via verde expense to another driver', function
     app(DriverSettlementCalculator::class)->calculate('2026-02-23', '2026-03-01');
 
     expect(DriverSettlement::query()->where('driver_id', $excludedDriver->id)->value('expenses_total'))->toBe('0.00')
-        ->and(DriverSettlement::query()->where('driver_id', $otherDriver->id)->value('expenses_total'))->toBe('7.00')
-        ->and((float) DriverSettlement::query()->sum('expenses_total'))->toBe(7.0);
+        ->and(DriverSettlement::query()->where('driver_id', $otherDriver->id)->value('expenses_total'))->toBe('18.00')
+        ->and((float) DriverSettlement::query()->sum('expenses_total'))->toBe(18.0);
 });
 
 it('adds extra km charges based on billing profile limit and rate', function () {

@@ -1909,6 +1909,7 @@ class DriverSettlementsReport extends Page implements HasTable
     private function prioExpensesForSettlement(DriverSettlement $settlement): array
     {
         $rows = \App\Models\PrioTransaction::query()
+            ->includedInSettlements()
             ->whereDate('occurred_at', '>=', $settlement->period_start)
             ->whereDate('occurred_at', '<=', $settlement->period_end)
             ->where(function (Builder $query) use ($settlement): void {
