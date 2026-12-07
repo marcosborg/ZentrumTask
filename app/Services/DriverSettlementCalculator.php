@@ -16,15 +16,28 @@ use App\Models\VehicleWeeklyMileage;
 use App\Models\ViaVerdeTransaction;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class DriverSettlementCalculator
 {
+    private bool $insideRentalTransaction = false;
+
     /**
      * @return array{created:int, skipped:int, missing_profiles:int}
      */
     public function calculate(string $periodStart, string $periodEnd, ?int $driverId = null, \App\Enums\TvdeOperation $operation = \App\Enums\TvdeOperation::Rental): array
     {
+        if ($operation === \App\Enums\TvdeOperation::Rental && ! $this->insideRentalTransaction) {
+            $this->insideRentalTransaction = true;
+
+            try {
+                return DB::transaction(fn (): array => $this->calculate($periodStart, $periodEnd, $driverId, $operation));
+            } finally {
+                $this->insideRentalTransaction = false;
+            }
+        }
+
         app(PlatformDriverBalanceAllocator::class)->allocate();
         if ($operation === \App\Enums\TvdeOperation::Slot) {
             return app(SlotSettlementCalculator::class)->calculate($periodStart, $periodEnd, $driverId);
@@ -117,8 +130,6 @@ class DriverSettlementCalculator
 
                 continue;
             }
-            $driverBalances = $grouped->get($driverId, collect());
-
             $exists = DriverSettlement::query()
                 ->where('driver_participation_id', $participation->id)
                 ->where('driver_id', $driverId)
@@ -150,6 +161,43 @@ class DriverSettlementCalculator
                 continue;
             }
 
+            if (! $driver instanceof Driver) {
+                $missingProfiles++;
+                Log::warning('Settlement skip: driver not found for balance group', [
+                    'driver_id' => $driverId,
+                    'period_start' => $start->toDateString(),
+                    'period_end' => $end->toDateString(),
+                ]);
+
+                continue;
+            }
+
+            app(WeeklyPlatformCompensationService::class)->apply(
+                $driver,
+                $participation,
+                $start,
+                $end,
+            );
+
+            if (DriverSettlement::query()
+                ->where('driver_participation_id', $participation->id)
+                ->where('driver_id', $driverId)
+                ->whereDate('period_start', $start->toDateString())
+                ->whereDate('period_end', $end->toDateString())
+                ->exists()) {
+                $skipped++;
+
+                continue;
+            }
+
+            $driverBalances = PlatformDriverBalance::query()
+                ->forOperation(\App\Enums\TvdeOperation::Rental)
+                ->where('driver_id', $driverId)
+                ->where('driver_participation_id', $participation->id)
+                ->whereDate('period_start', '>=', $start->toDateString())
+                ->whereDate('period_end', '<=', $end->toDateString())
+                ->get(['net_amount', 'tips_amount']);
+
             $netTotal = round((float) $driverBalances->sum('net_amount'), 2);
             $tipsTotal = (float) $driverBalances->sum('tips_amount');
             $prioTotal = $this->sumPrioExpensesForDriver((int) $driverId, $start, $end);
@@ -165,19 +213,6 @@ class DriverSettlementCalculator
 
             $percentCompany = (float) $profile->percent_company;
             $percentDriver = (float) $profile->percent_driver;
-            $driver = $driversById->get((int) $driverId);
-
-            if (! $driver instanceof Driver) {
-                $missingProfiles++;
-                Log::warning('Settlement skip: driver not found for balance group', [
-                    'driver_id' => $driverId,
-                    'period_start' => $start->toDateString(),
-                    'period_end' => $end->toDateString(),
-                ]);
-
-                continue;
-            }
-
             $billing = $billingResolver->resolveSettlementBilling(
                 $driver,
                 $start,
