@@ -78,8 +78,8 @@
             </div>
             <div>
                 <div class="text-xs uppercase text-gray-400">Transferido</div>
-                <div class="text-sm font-semibold text-gray-100">
-                    {{ number_format((float) ($settlement->amount_transferred ?? 0), 2, ',', ' ') }} &euro;
+                <div class="text-sm font-semibold {{ ($settlement->signed_receipt_amount ?? $settlement->amount_transferred) < 0 ? 'text-red-400' : 'text-gray-100' }}">
+                    {{ number_format((float) ($settlement->signed_receipt_amount ?? $settlement->amount_transferred), 2, ',', ' ') }} &euro;
                 </div>
             </div>
             <div>

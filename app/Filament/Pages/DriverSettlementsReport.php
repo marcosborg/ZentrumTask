@@ -535,7 +535,8 @@ class DriverSettlementsReport extends Page implements HasTable
                 TextColumn::make('amount_transferred')
                     ->label('Valor transferido')
                     ->alignRight()
-                    ->state(fn (DriverSettlement $record): float => (float) ($record->amount_transferred ?? 0))
+                    ->state(fn (DriverSettlement $record): float => (float) ($record->signed_receipt_amount ?? $record->amount_transferred))
+                    ->color(fn (float $state): ?string => $state < 0 ? 'danger' : null)
                     ->formatStateUsing(fn ($state): string => $this->formatMoney($state)),
                 ViewColumn::make('green_receipt_path')
                     ->label('Recibo verde')
@@ -937,6 +938,15 @@ class DriverSettlementsReport extends Page implements HasTable
             ->select([
                 'driver_settlements.*',
             ]);
+
+        $query->selectSub(
+            DriverBalanceMovement::query()->forOperation(\App\Enums\TvdeOperation::Rental)
+                ->selectRaw('-SUM(amount)')
+                ->whereColumn('driver_balance_movements.driver_settlement_id', 'driver_settlements.id')
+                ->where('driver_settlements.is_paid', true)
+                ->where('type', 'receipt'),
+            'signed_receipt_amount'
+        );
 
         foreach (['uber', 'bolt', 'pop'] as $operator) {
             $query->selectSub(

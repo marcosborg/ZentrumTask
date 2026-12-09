@@ -277,7 +277,9 @@ it('records a negative settlement as money received exactly once', function () {
     ])->assertSee('A receber do motorista')
         ->assertTableColumnExists('amount_payable', fn ($column): bool => $column->getColor($column->getState()) === 'danger', $settlement)
         ->callTableAction('markPaid', $settlement)
-        ->assertHasNoTableActionErrors();
+        ->assertHasNoTableActionErrors()
+        ->assertTableColumnStateSet('amount_transferred', -85.50, $settlement->id)
+        ->assertTableColumnExists('amount_transferred', fn ($column): bool => $column->getColor($column->getState()) === 'danger', $settlement->id);
 
     expect((new DriverSettlementsReport)->markSettlementPaid($settlement))->toBeFalse()
         ->and($settlement->refresh()->is_paid)->toBeTrue()
