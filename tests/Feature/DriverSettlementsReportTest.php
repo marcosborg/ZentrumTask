@@ -263,6 +263,31 @@ it('marks a settlement as paid without a green receipt', function () {
         ->and($settlement->paid_at)->not->toBeNull();
 });
 
+it('records a negative settlement as money received exactly once', function () {
+    $this->actingAs(\App\Models\User::factory()->create());
+    $settlement = createReportSettlement(['amount_due' => -85.50]);
+    $balance = DriverBalance::query()->create([
+        'driver_id' => $settlement->driver_id,
+        'driver_participation_id' => $settlement->driver_participation_id,
+        'current_balance' => -100,
+    ]);
+
+    Livewire::test(DriverSettlementsReport::class, [
+        'filtersForm' => ['period_start' => '2026-05-04', 'period_end' => '2026-05-10'],
+    ])->assertSee('A receber do motorista')
+        ->assertTableColumnExists('amount_payable', fn ($column): bool => $column->getColor($column->getState()) === 'danger', $settlement)
+        ->callTableAction('markPaid', $settlement)
+        ->assertHasNoTableActionErrors();
+
+    expect((new DriverSettlementsReport)->markSettlementPaid($settlement))->toBeFalse()
+        ->and($settlement->refresh()->is_paid)->toBeTrue()
+        ->and($settlement->amount_due)->toBe('0.00')
+        ->and($settlement->amount_transferred)->toBe('0.00')
+        ->and($balance->refresh()->current_balance)->toBe('-14.50');
+    $movement = \App\Models\DriverBalanceMovement::where('driver_settlement_id', $settlement->id)->sole();
+    expect($movement->type)->toBe('receipt')->and($movement->amount)->toBe('85.50');
+});
+
 it('marks a settlement as paid when a green receipt exists', function () {
     Storage::fake('local');
 

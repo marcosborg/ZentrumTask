@@ -342,43 +342,45 @@ class DriverSettlementsReport extends Page implements HasTable
     public function markSettlementPaid(DriverSettlement $record): bool
     {
         abort_unless($record->operation === 'rental', 404);
-        $record->refresh();
 
-        DB::transaction(function () use ($record): void {
+        return DB::transaction(function () use ($record): bool {
             $record = DriverSettlement::query()->whereKey($record->id)->lockForUpdate()->firstOrFail();
-            abort_unless($record->operation === 'rental' && ! $record->is_paid && (float) $record->amount_due > 0, 422);
-            $balance = $this->resolveBalance((int) $record->driver_id, (int) $record->driver_participation_id);
-            $current = round((float) $balance->current_balance, 2);
-            $transferredAmount = round((float) ($record->amount_due ?? 0), 2);
-
-            if ($current !== 0.0) {
-                DriverBalanceMovement::query()->forOperation(\App\Enums\TvdeOperation::Rental)->create([
-                    'driver_id' => $record->driver_id,
-                    'driver_participation_id' => $record->driver_participation_id,
-                    'driver_balance_id' => $balance->id,
-                    'driver_settlement_id' => $record->id,
-                    'amount' => -$transferredAmount,
-                    'type' => 'payment',
-                    'description' => 'Pagamento settlement '.$record->period_start?->format('d/m/Y').' - '.$record->period_end?->format('d/m/Y'),
-                ]);
+            abort_unless($record->operation === 'rental', 404);
+            $amountDue = round((float) $record->amount_due, 2);
+            if ($record->is_paid || $amountDue === 0.0) {
+                return false;
             }
 
+            $balance = $this->resolveBalance((int) $record->driver_id, $record->driver_participation_id);
+            $balance = DriverBalance::query()->whereKey($balance->id)->lockForUpdate()->firstOrFail();
+            $current = round((float) $balance->current_balance, 2);
+            $remaining = round($current - $amountDue, 2);
+            DriverBalanceMovement::query()->forOperation(\App\Enums\TvdeOperation::Rental)->create([
+                'driver_id' => $record->driver_id,
+                'driver_participation_id' => $record->driver_participation_id,
+                'driver_balance_id' => $balance->id,
+                'driver_settlement_id' => $record->id,
+                'amount' => -$amountDue,
+                'type' => $amountDue < 0 ? 'receipt' : 'payment',
+                'description' => ($amountDue < 0 ? 'Recebimento' : 'Pagamento').' settlement '.$record->period_start?->format('d/m/Y').' - '.$record->period_end?->format('d/m/Y'),
+            ]);
+
             $balance->forceFill([
-                'current_balance' => round($current - $transferredAmount, 2),
-                'is_settled' => round($current - $transferredAmount, 2) === 0.0,
-                'settled_at' => now(),
+                'current_balance' => $remaining,
+                'is_settled' => $remaining === 0.0,
+                'settled_at' => $remaining === 0.0 ? now() : null,
                 'last_settlement_id' => $record->id,
             ])->save();
 
             $record->forceFill([
                 'amount_due' => 0,
-                'amount_transferred' => $transferredAmount,
+                'amount_transferred' => max(0, $amountDue),
                 'is_paid' => true,
                 'paid_at' => now(),
             ])->save();
-        });
 
-        return true;
+            return true;
+        });
     }
 
     public function table(Table $table): Table
@@ -527,6 +529,8 @@ class DriverSettlementsReport extends Page implements HasTable
                     ->label('Valor a transferir')
                     ->alignRight()
                     ->state(fn (DriverSettlement $record): float => (float) $record->amount_due)
+                    ->color(fn (float $state): ?string => $state < 0 ? 'danger' : null)
+                    ->description(fn (DriverSettlement $record): ?string => $record->amount_due < 0 ? 'A receber do motorista — não transferir' : null)
                     ->formatStateUsing(fn ($state): string => $this->formatMoney($state)),
                 TextColumn::make('amount_transferred')
                     ->label('Valor transferido')
@@ -1828,12 +1832,14 @@ class DriverSettlementsReport extends Page implements HasTable
     private function markPaidAction(): Action
     {
         return Action::make('markPaid')
-            ->label('Dar como pago')
+            ->label('Dar como recebido')
             ->icon(Heroicon::OutlinedCheckCircle)
             ->color('success')
             ->requiresConfirmation()
-            ->visible(fn (DriverSettlement $record): bool => ! $record->is_paid)
-            ->modalDescription('Define o settlement como pago e zera o saldo transitado.')
+            ->visible(fn (DriverSettlement $record): bool => ! $record->is_paid && (float) $record->amount_due !== 0.0)
+            ->modalDescription(fn (DriverSettlement $record): string => $record->amount_due < 0
+                ? 'Confirma que a empresa recebeu '.$this->formatMoney(abs((float) $record->amount_due)).' do motorista?'
+                : 'Confirma que o motorista recebeu '.$this->formatMoney($record->amount_due).'?')
             ->action(function (DriverSettlement $record): void {
                 if (! $this->markSettlementPaid($record)) {
                     return;
@@ -1843,7 +1849,7 @@ class DriverSettlementsReport extends Page implements HasTable
 
                 Notification::make()
                     ->success()
-                    ->title('Settlement marcado como pago')
+                    ->title('Settlement marcado como recebido')
                     ->send();
             });
     }

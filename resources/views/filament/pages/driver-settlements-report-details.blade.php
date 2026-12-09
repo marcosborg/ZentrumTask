@@ -71,8 +71,8 @@
                 </div>
             </div>
             <div>
-                <div class="text-xs uppercase text-gray-400">A pagar</div>
-                <div class="text-sm font-semibold text-gray-100">
+                <div class="text-xs uppercase text-gray-400">{{ $settlement->amount_due < 0 ? 'A receber do motorista — não transferir' : 'A pagar' }}</div>
+                <div class="text-sm font-semibold {{ $settlement->amount_due < 0 ? 'text-red-400' : 'text-gray-100' }}">
                     {{ number_format((float) ($settlement->amount_due ?? 0), 2, ',', ' ') }} &euro;
                 </div>
             </div>
