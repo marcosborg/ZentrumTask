@@ -11,30 +11,53 @@ use RuntimeException;
 
 class WeeklyPlatformCompensationService
 {
-    private const CORRECTION_KEY = 'settlement_compensation_2026_11_30_2026_12_06';
-
-    private const PERIOD_END = '2026-12-06';
-
-    private const PERIOD_START = '2026-11-30';
-
     /**
-     * @var array<int, array{name: string, platform: string, amount: string}>
+     * @var array<string, array{
+     *     correction_key: string,
+     *     period_start: string,
+     *     period_end: string,
+     *     targets: array<int, array{name: string, platform: string, amount: string}>
+     * }>
      */
-    private const TARGETS = [
-        35 => [
-            'name' => 'Armindo Correia Pinto',
-            'platform' => 'uber',
-            'amount' => '100.00',
+    private const PERIODS = [
+        '2026-11-30|2026-12-06' => [
+            'correction_key' => 'settlement_compensation_2026_11_30_2026_12_06',
+            'period_start' => '2026-11-30',
+            'period_end' => '2026-12-06',
+            'targets' => [
+                35 => [
+                    'name' => 'Armindo Correia Pinto',
+                    'platform' => 'uber',
+                    'amount' => '100.00',
+                ],
+                48 => [
+                    'name' => 'Pedro Miguel Guerra Pinto',
+                    'platform' => 'bolt',
+                    'amount' => '75.00',
+                ],
+                50 => [
+                    'name' => 'Maximino Martins Pinto',
+                    'platform' => 'uber',
+                    'amount' => '100.00',
+                ],
+            ],
         ],
-        48 => [
-            'name' => 'Pedro Miguel Guerra Pinto',
-            'platform' => 'bolt',
-            'amount' => '75.00',
-        ],
-        50 => [
-            'name' => 'Maximino Martins Pinto',
-            'platform' => 'uber',
-            'amount' => '100.00',
+        '2026-12-07|2026-12-13' => [
+            'correction_key' => 'settlement_compensation_2026_12_07_2026_12_13',
+            'period_start' => '2026-12-07',
+            'period_end' => '2026-12-13',
+            'targets' => [
+                35 => [
+                    'name' => 'Armindo Correia Pinto',
+                    'platform' => 'uber',
+                    'amount' => '100.00',
+                ],
+                50 => [
+                    'name' => 'Maximino Martins Pinto',
+                    'platform' => 'uber',
+                    'amount' => '100.00',
+                ],
+            ],
         ],
     ];
 
@@ -44,9 +67,15 @@ class WeeklyPlatformCompensationService
         Carbon $periodStart,
         Carbon $periodEnd,
     ): void {
-        $target = self::TARGETS[$driver->id] ?? null;
+        $period = $this->periodConfiguration($periodStart, $periodEnd);
 
-        if ($target === null || ! $this->isTargetPeriod($periodStart, $periodEnd)) {
+        if ($period === null) {
+            return;
+        }
+
+        $target = $period['targets'][$driver->id] ?? null;
+
+        if ($target === null) {
             return;
         }
 
@@ -63,21 +92,26 @@ class WeeklyPlatformCompensationService
             ->where('driver_id', $driver->id)
             ->where('driver_participation_id', $participation->id)
             ->where('platform', $target['platform'])
-            ->whereDate('period_start', self::PERIOD_START)
-            ->whereDate('period_end', self::PERIOD_END)
+            ->whereDate('period_start', $period['period_start'])
+            ->whereDate('period_end', $period['period_end'])
             ->lockForUpdate()
             ->get();
 
         if ($balances->count() !== 1) {
-            throw new RuntimeException("A compensação semanal de {$driver->name} exige uma única linha {$target['platform']} de ".self::PERIOD_START.' a '.self::PERIOD_END.'.');
+            throw new RuntimeException("A compensação semanal de {$driver->name} exige uma única linha {$target['platform']} de {$period['period_start']} a {$period['period_end']}.");
         }
 
         $balance = $balances->sole();
         $rawRow = is_array($balance->raw_row) ? $balance->raw_row : [];
-        $existingCorrection = data_get($rawRow, 'settlement_corrections.'.self::CORRECTION_KEY);
+        $existingCorrection = data_get($rawRow, 'settlement_corrections.'.$period['correction_key']);
 
         if (is_array($existingCorrection)) {
-            $this->validateExistingCorrection($balance, $existingCorrection, $target['amount']);
+            $this->validateExistingCorrection(
+                $balance,
+                $existingCorrection,
+                $period['correction_key'],
+                $target['amount'],
+            );
 
             return;
         }
@@ -89,8 +123,8 @@ class WeeklyPlatformCompensationService
         $originalNetAmount = $this->decimal($balance->net_amount);
         $correctedNetAmount = $this->decimal((float) $originalNetAmount + (float) $target['amount']);
 
-        data_set($rawRow, 'settlement_corrections.'.self::CORRECTION_KEY, [
-            'correction_key' => self::CORRECTION_KEY,
+        data_set($rawRow, 'settlement_corrections.'.$period['correction_key'], [
+            'correction_key' => $period['correction_key'],
             'original_net_amount' => $originalNetAmount,
             'corrected_net_amount' => $correctedNetAmount,
             'difference' => $target['amount'],
@@ -104,10 +138,17 @@ class WeeklyPlatformCompensationService
         ])->save();
     }
 
-    private function isTargetPeriod(Carbon $periodStart, Carbon $periodEnd): bool
+    /**
+     * @return array{
+     *     correction_key: string,
+     *     period_start: string,
+     *     period_end: string,
+     *     targets: array<int, array{name: string, platform: string, amount: string}>
+     * }|null
+     */
+    private function periodConfiguration(Carbon $periodStart, Carbon $periodEnd): ?array
     {
-        return $periodStart->toDateString() === self::PERIOD_START
-            && $periodEnd->toDateString() === self::PERIOD_END;
+        return self::PERIODS[$periodStart->toDateString().'|'.$periodEnd->toDateString()] ?? null;
     }
 
     /**
@@ -116,11 +157,12 @@ class WeeklyPlatformCompensationService
     private function validateExistingCorrection(
         PlatformDriverBalance $balance,
         array $correction,
+        string $expectedCorrectionKey,
         string $expectedDifference,
     ): void {
         $correctedNetAmount = $this->decimal($correction['corrected_net_amount'] ?? null);
 
-        if (($correction['correction_key'] ?? null) !== self::CORRECTION_KEY
+        if (($correction['correction_key'] ?? null) !== $expectedCorrectionKey
             || $this->decimal($correction['difference'] ?? null) !== $expectedDifference
             || $this->decimal($balance->net_amount) !== $correctedNetAmount) {
             throw new RuntimeException('A compensação semanal existente não corresponde ao valor esperado.');

@@ -157,6 +157,81 @@ it('keeps the persisted correction stable across two driver-specific regeneratio
         ->and(data_get($corrections, 'settlement_compensation_2026_11_30_2026_12_06.difference'))->toBe('100.00');
 });
 
+it('applies the second week only to Armindo and Maximino', function (): void {
+    $armindo = createWeeklyCompensationTarget(
+        35,
+        'Armindo Correia Pinto',
+        'uber',
+        500,
+        10,
+        100,
+        '2026-12-07',
+        '2026-12-13',
+    );
+    $pedro = createWeeklyCompensationTarget(
+        48,
+        'Pedro Miguel Guerra Pinto',
+        'bolt',
+        600,
+        5,
+        75,
+        '2026-12-07',
+        '2026-12-13',
+    );
+    $maximino = createWeeklyCompensationTarget(
+        50,
+        'Maximino Martins Pinto',
+        'uber',
+        700,
+        15,
+        100,
+        '2026-12-07',
+        '2026-12-13',
+    );
+
+    $result = app(DriverSettlementCalculator::class)->calculate('2026-12-07', '2026-12-13');
+
+    expect($result)->toBe([
+        'created' => 3,
+        'skipped' => 0,
+        'missing_profiles' => 0,
+    ])->and($armindo['balance']->fresh()->net_amount)->toBe('600.00')
+        ->and($maximino['balance']->fresh()->net_amount)->toBe('800.00')
+        ->and($pedro['balance']->fresh()->net_amount)->toBe('600.00')
+        ->and(data_get($armindo['balance']->fresh()->raw_row, 'settlement_corrections.settlement_compensation_2026_12_07_2026_12_13.difference'))->toBe('100.00')
+        ->and(data_get($maximino['balance']->fresh()->raw_row, 'settlement_corrections.settlement_compensation_2026_12_07_2026_12_13.difference'))->toBe('100.00')
+        ->and(data_get($pedro['balance']->fresh()->raw_row, 'settlement_corrections'))->toBeNull();
+});
+
+it('keeps the second week correction stable across two driver-specific regenerations', function (): void {
+    ['driver' => $driver, 'balance' => $balance] = createWeeklyCompensationTarget(
+        50,
+        'Maximino Martins Pinto',
+        'uber',
+        700,
+        15,
+        100,
+        '2026-12-07',
+        '2026-12-13',
+    );
+
+    app(DriverSettlementCalculator::class)->calculate('2026-12-07', '2026-12-13', $driver->id);
+
+    for ($iteration = 0; $iteration < 2; $iteration++) {
+        $settlement = DriverSettlement::query()->where('driver_id', $driver->id)->sole();
+        $result = app(DriverSettlementsReport::class)->recalculateSettlement($settlement);
+
+        expect($result['created'])->toBe(1)
+            ->and($balance->fresh()->net_amount)->toBe('800.00')
+            ->and(DriverSettlement::query()->where('driver_id', $driver->id)->sole()->net_total)->toBe('800.00');
+    }
+
+    $corrections = data_get($balance->fresh()->raw_row, 'settlement_corrections');
+
+    expect($corrections)->toHaveCount(1)
+        ->and(data_get($corrections, 'settlement_compensation_2026_12_07_2026_12_13.difference'))->toBe('100.00');
+});
+
 it('does not alter another driver or another week', function (): void {
     $otherDriver = createWeeklyCompensationTarget(60, 'Motorista Fora da Regra', 'uber', 450, 8, 25);
 
@@ -180,6 +255,22 @@ it('does not alter another driver or another week', function (): void {
 
     expect($previousWeek['balance']->fresh()->net_amount)->toBe('700.00')
         ->and(data_get($previousWeek['balance']->fresh()->raw_row, 'settlement_corrections'))->toBeNull();
+
+    $followingWeek = createWeeklyCompensationTarget(
+        35,
+        'Armindo Correia Pinto',
+        'uber',
+        700,
+        15,
+        100,
+        '2026-12-14',
+        '2026-12-20',
+    );
+
+    app(DriverSettlementCalculator::class)->calculate('2026-12-14', '2026-12-20', 35);
+
+    expect($followingWeek['balance']->fresh()->net_amount)->toBe('700.00')
+        ->and(data_get($followingWeek['balance']->fresh()->raw_row, 'settlement_corrections'))->toBeNull();
 });
 
 it('rolls back all target corrections when one required platform line is missing', function (): void {
