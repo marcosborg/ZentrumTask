@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ChatBotSettings\Schemas;
 
+use App\Models\ChatBotSetting;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -27,11 +28,13 @@ class ChatBotSettingForm
                             ->maxLength(120),
                         TextInput::make('model')
                             ->label('Modelo OpenAI')
-                            ->default('gpt-4.1-mini')
+                            ->default(ChatBotSetting::DEFAULT_MODEL)
+                            ->helperText('Os modelos GPT-4o e GPT-4.1 descontinuados são encaminhados para GPT-6 Luna.')
                             ->required()
                             ->maxLength(120),
                         TextInput::make('temperature')
                             ->label('Temperatura')
+                            ->helperText('Não aplicada a pedidos ao GPT-6 Luna.')
                             ->numeric()
                             ->step('0.01')
                             ->default(0.30)

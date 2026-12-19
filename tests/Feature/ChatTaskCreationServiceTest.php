@@ -1,10 +1,12 @@
 <?php
 
 use App\Models\Board;
+use App\Models\ChatBotSetting;
 use App\Models\ChatSession;
 use App\Models\Stage;
 use App\Models\Task;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 
 uses(RefreshDatabase::class);
 
@@ -56,6 +58,18 @@ it('does not use a chat id or session token as the contact phone', function () {
 
 it('creates a website chat kanban lead only after collecting name and phone', function () {
     createChatLeadBoard();
+    ChatBotSetting::query()->create(['name' => 'Assistente de teste', 'model' => 'gpt-4.1-mini']);
+    config([
+        'services.openai.api_key' => 'test-key-not-sent',
+        'services.openai.base_url' => 'https://api.example.test/v1',
+    ]);
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://api.example.test/v1/chat/completions' => Http::response([
+            'model' => 'gpt-6-luna',
+            'choices' => [['message' => ['content' => 'Obrigado pelo interesse.']]],
+        ]),
+    ]);
 
     $session = $this->postJson(route('website.chat.session'), [])
         ->assertOk()
@@ -72,6 +86,8 @@ it('creates a website chat kanban lead only after collecting name and phone', fu
         'session_token' => $session,
         'message' => 'O meu telefone e 912 345 678 e o email e maria@example.com.',
     ])->assertOk();
+
+    Http::assertSentCount(2);
 
     $task = Task::query()->firstOrFail();
     $chatSession = ChatSession::query()->where('session_token', $session)->firstOrFail();
