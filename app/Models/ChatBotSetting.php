@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class ChatBotSetting extends Model
 {
+    public const DEFAULT_MODEL = 'gpt-6-luna';
+
     /**
      * @var list<string>
      */
@@ -38,7 +40,7 @@ class ChatBotSetting extends Model
             'is_enabled' => true,
             'welcome_message' => 'Ola! Como posso ajudar com TVDE hoje?',
             'system_instructions' => null,
-            'model' => 'gpt-4.1-mini',
+            'model' => config('services.openai.model', self::DEFAULT_MODEL),
             'temperature' => 0.3,
             'max_history_messages' => 20,
         ]);

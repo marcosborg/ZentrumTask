@@ -10,6 +10,18 @@ use RuntimeException;
 
 class WebsiteChatService
 {
+    private const RETIRING_MODELS = [
+        'gpt-4o',
+        'gpt-4o-2024-08-06',
+        'gpt-4o-2024-11-20',
+        'gpt-4o-mini',
+        'gpt-4o-mini-2024-07-18',
+        'gpt-4.1',
+        'gpt-4.1-2025-04-14',
+        'gpt-4.1-mini',
+        'gpt-4.1-mini-2025-04-14',
+    ];
+
     /**
      * @return array{
      *     content: string,
@@ -22,7 +34,8 @@ class WebsiteChatService
     public function respond(ChatSession $session, string $userMessage, ChatBotSetting $setting): array
     {
         $apiKey = trim((string) config('services.openai.api_key'));
-        $model = trim((string) ($setting->model ?: config('services.openai.model', 'gpt-4.1-mini')));
+        $model = trim((string) $setting->model) ?: trim((string) config('services.openai.model'));
+        $model = $model === '' || in_array($model, self::RETIRING_MODELS, true) ? ChatBotSetting::DEFAULT_MODEL : $model;
 
         if ($apiKey === '') {
             return [
@@ -34,21 +47,23 @@ class WebsiteChatService
             ];
         }
 
-        $temperature = (float) ($setting->temperature ?? 0.30);
-        $temperature = max(0.0, min(2.0, $temperature));
-
-        $messages = $this->buildMessages($session, $setting, $userMessage);
         $baseUrl = rtrim((string) config('services.openai.base_url', 'https://api.openai.com/v1'), '/');
+        $request = [
+            'model' => $model,
+            'messages' => $this->buildMessages($session, $setting, $userMessage),
+        ];
+
+        if ($model === ChatBotSetting::DEFAULT_MODEL || str_starts_with($model, ChatBotSetting::DEFAULT_MODEL.'-')) {
+            $request['reasoning_effort'] = 'none';
+        } else {
+            $request['temperature'] = max(0.0, min(2.0, (float) ($setting->temperature ?? 0.30)));
+        }
 
         $response = Http::timeout(30)
             ->withToken($apiKey)
             ->acceptJson()
             ->asJson()
-            ->post($baseUrl.'/chat/completions', [
-                'model' => $model,
-                'temperature' => $temperature,
-                'messages' => $messages,
-            ]);
+            ->post($baseUrl.'/chat/completions', $request);
 
         if (! $response->successful()) {
             throw new RuntimeException('Falha ao obter resposta do modelo AI.');
