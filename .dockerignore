@@ -2,6 +2,7 @@
 .github
 .env
 public/hot
+public/sitemap.xml
 node_modules
 vendor
 storage/logs/*

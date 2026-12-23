@@ -1,14 +1,20 @@
 @extends('website.layout')
 
-@section('title', 'Zentrum TVDE - Apoio Completo para Motoristas TVDE em Portugal')
+@section('title', 'Aluguer de carros TVDE e SLOT | Zentrum TVDE')
 
 @push('head')
-  <meta name="description" content="A Zentrum TVDE ajuda novos e experientes motoristas com formacao, documentacao, gestao de viaturas e suporte continuo. Trabalha TVDE com transparencia e confianca.">
+  <meta name="description" content="Aluguer de carros para TVDE, SLOT com viatura própria e apoio a motoristas em Portugal. Consulte a frota, os packs e as condições com a Zentrum.">
 @endpush
 
 @section('content')
 
     <x-hero />
+
+    <section class="container pt-5" aria-labelledby="tvde-seo-title">
+      <h1 class="display-5 fw-bold" id="tvde-seo-title">Aluguer de carros TVDE e SLOT com viatura própria</h1>
+      <p class="lead">Se precisa de um carro para trabalhar em TVDE, consulte a <a href="{{ route('vehicle.index') }}">frota para aluguer</a>. Se já tem viatura própria, compare os <a href="{{ route('slot.show') }}">packs SLOT</a> e escolha o apoio de que precisa para gerir a atividade.</p>
+      <p class="mb-0">Conheça também as opções de <a href="{{ route('ads.index') }}">publicidade em viaturas TVDE</a> e de <a href="{{ route('van-rentals.index') }}">aluguer de carrinhas para mudanças e mercadorias</a>.</p>
+    </section>
 
     <x-tvde-offers />
 

@@ -12,6 +12,7 @@ use App\Http\Controllers\BlogController;
 use App\Http\Controllers\CandidateApplicationController;
 use App\Http\Controllers\DriverMessageWhatsAppController;
 use App\Http\Controllers\MediaProxyController;
+use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\TeslaController;
 use App\Http\Controllers\WebsiteChatController;
 use App\Http\Controllers\WebsiteController;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
 Route::get('/', [WebsiteController::class, 'index']);
+Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');
 Route::redirect('/login', '/admin/login')->name('login');
 Route::middleware('auth')->get('/admin/driver-messages/{delivery}/whatsapp', DriverMessageWhatsAppController::class)
     ->name('driver-messages.whatsapp');

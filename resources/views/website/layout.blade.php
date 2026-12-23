@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt">
+<html lang="pt-PT">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -34,11 +34,12 @@
     <title>@yield('title', 'Plataforma TVDE')</title>
     <meta property="og:type" content="website" />
     <meta property="og:title" content="@yield('title', 'Plataforma TVDE')" />
-    <meta property="og:url" content="{{ url()->current() }}" />
-    <meta property="og:image" content="{{ request()->routeIs('ads.*') ? asset('website/assets/ads-tesla.webp') : 'https://zentrum-tvde.com/storage/fleets/01KC4P8BKJX9YAWBRPJ3BBG4AN.png' }}" />
+    @php($socialImage = request()->routeIs('ads.*') ? asset('website/assets/ads-tesla.webp') : 'https://zentrum-tvde.com/storage/fleets/01KC4P8BKJX9YAWBRPJ3BBG4AN.png')
+    <meta property="og:image" content="@yield('social-image', $socialImage)" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:image" content="{{ request()->routeIs('ads.*') ? asset('website/assets/ads-tesla.webp') : 'https://zentrum-tvde.com/storage/fleets/01KC4P8BKJX9YAWBRPJ3BBG4AN.png' }}" />
+    <meta name="twitter:image" content="@yield('social-image', $socialImage)" />
     @stack('head')
+    @include('website.seo')
     <!-- Bootstrap CSS -->
     <link
       rel="stylesheet"

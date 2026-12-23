@@ -25,7 +25,7 @@
           <div class="swiper-slide">
             <div class="ads-cover">
               <div class="container">
-                <h1>{{ $title }}</h1>
+                <h2 class="hero-slide-title">{{ $title }}</h2>
                 <p class="lead">{{ $subtitle }}</p>
                 <div class="d-flex flex-wrap gap-2">
                   @if ($whatsappHref)
@@ -48,7 +48,7 @@
           <div class="ads-cover">
             <div class="container">
               <p class="ads-label">Zentrum Ads / Publicidade em movimento</p>
-              <h1>A sua marca. Sempre em movimento.</h1>
+              <h2 class="hero-slide-title">A sua marca. Sempre em movimento.</h2>
               <p class="lead">Transforme as ruas num espaço de comunicação para a sua empresa. Leve a sua marca mais longe através de campanhas publicitárias em viaturas TVDE.</p>
               <div class="d-flex flex-wrap gap-2">
                 <a class="btn btn-light" href="{{ route('ads.index') }}#proposta">Pedir proposta de publicidade</a>

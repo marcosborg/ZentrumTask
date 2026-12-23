@@ -1,16 +1,16 @@
 @extends('website.layout')
 
-@section('title', 'Frota TVDE | Zentrum TVDE')
+@section('title', 'Aluguer de carros para TVDE | Zentrum TVDE')
 
 @push('head')
-  <meta name="description" content="Consulte toda a frota TVDE da Zentrum, incluindo viaturas disponiveis e indisponiveis, com acesso a cada ficha individual." />
+  <meta name="description" content="Consulte os carros disponíveis para aluguer TVDE na frota Zentrum. Peça uma proposta com o valor semanal, a caução e as condições da viatura." />
 @endpush
 
 @section('content')
   <section class="fleet-index-hero">
     <div class="container">
       <nav class="fleet-breadcrumb" aria-label="Breadcrumb">
-        <a href="{{ url('/') }}">Inicio</a>
+        <a href="{{ url('/') }}">Início</a>
         <span>/</span>
         <span>Frota</span>
       </nav>
@@ -18,26 +18,24 @@
       <div class="fleet-index-shell">
         <div class="fleet-index-head">
           <div>
-            <span class="fleet-kicker">Catalogo completo</span>
-            <h1 class="fleet-index-title">Toda a frota TVDE</h1>
+            <span class="fleet-kicker">Catálogo completo</span>
+            <h1 class="fleet-index-title">Aluguer de carros para TVDE</h1>
           </div>
           <div class="fleet-index-stats">
-            <span class="fleet-status fleet-status--success">{{ $vehicles->where('status', 'available')->count() }} disponiveis</span>
+            @php($availableCount = $vehicles->where('status', 'available')->count())
+            <span class="fleet-status fleet-status--success">{{ $availableCount }} {{ $availableCount === 1 ? 'disponível' : 'disponíveis' }}</span>
           </div>
         </div>
+
+        <p class="mb-4">Consulte a disponibilidade das viaturas e peça uma proposta de aluguer semanal. Se já tem carro próprio, conheça os <a href="{{ route('slot.show') }}">packs SLOT para TVDE</a>.</p>
 
         <div class="row g-4">
           @forelse ($vehicles as $vehicle)
             <div class="col-12 col-md-6 col-xl-4">
-              <article class="fleet-product-card h-100" itemscope itemtype="https://schema.org/Product">
-                <meta itemprop="name" content="{{ $vehicle->displayName() }}" />
-                <meta itemprop="url" content="{{ $vehicle->publicUrl() }}" />
-                <meta itemprop="brand" content="{{ $vehicle->make }}" />
-                <meta itemprop="availability" content="{{ $vehicle->status === 'available' ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' }}" />
-
+              <article class="fleet-product-card h-100">
                 <a href="{{ $vehicle->publicUrl() }}" class="fleet-product-link">
                   <div class="fleet-media">
-                    <img src="{{ $vehicle->primaryImageUrl() }}" alt="{{ $vehicle->displayName() }}" itemprop="image" />
+                    <img src="{{ $vehicle->primaryImageUrl() }}" alt="{{ $vehicle->displayName() }}" />
                   </div>
 
                   <div class="fleet-product-body">
@@ -45,7 +43,7 @@
                       <span class="fleet-status fleet-status--{{ $vehicle->websiteAvailabilityColor() }}">{{ $vehicle->websiteAvailabilityLabel() }}</span>
                     </div>
 
-                    <h2 class="fleet-product-title" itemprop="name">{{ $vehicle->displayName() }}</h2>
+                    <h2 class="fleet-product-title">{{ $vehicle->displayName() }}</h2>
 
                     @if ($vehicle->hasWeeklyRentalPrice())
                       <div class="fleet-product-price">

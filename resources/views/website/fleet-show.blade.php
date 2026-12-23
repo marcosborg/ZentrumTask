@@ -4,41 +4,48 @@
 
 @php
   $publicDescription = 'Conheça esta viatura da frota TVDE da Zentrum e peça informações sobre disponibilidade e aluguer.';
+  $galleryImages = $vehicle->galleryImageUrls();
+  $heroImage = $galleryImages[0] ?? asset('website/assets/car_sedan.png');
 @endphp
+
+@section('social-image', $heroImage)
 
 @push('head')
   <meta name="description" content="{{ $publicDescription }}">
-  <meta property="og:title" content="{{ $vehicle->displayName().' | Zentrum TVDE' }}" />
   <meta property="og:description" content="{{ $publicDescription }}" />
-  <meta property="og:image" content="{{ $vehicle->primaryImageUrl() }}" />
-  <meta name="twitter:image" content="{{ $vehicle->primaryImageUrl() }}" />
-  <script type="application/ld+json">
-    {!! json_encode([
-        '@'.'context' => 'https://schema.org',
-        '@type' => 'Product',
-        'name' => $vehicle->displayName(),
-        'description' => $publicDescription,
-        'image' => $vehicle->galleryImageUrls(),
-        'brand' => $vehicle->make ? [
-            '@type' => 'Brand',
-            'name' => $vehicle->make,
-        ] : null,
-        'model' => trim((string) collect([$vehicle->model, $vehicle->trim])->filter()->implode(' ')),
-        'offers' => [
-            '@type' => 'Offer',
-            'availability' => $vehicle->status === 'available' ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-            'url' => $vehicle->publicUrl(),
-            'priceCurrency' => $vehicle->hasWeeklyRentalPrice() ? 'EUR' : null,
-            'price' => $vehicle->hasWeeklyRentalPrice() ? (float) $vehicle->weekly_rental_price : null,
-        ],
-    ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
-  </script>
+  @if ($vehicle->hasWeeklyRentalPrice() && filled($vehicle->displayName()))
+    @php
+        $weeklyPrice = (float) $vehicle->weekly_rental_price;
+        $product = array_filter([
+            '@context' => 'https://schema.org',
+            '@type' => 'Product',
+            'name' => $vehicle->displayName(),
+            'description' => $publicDescription,
+            'image' => $galleryImages,
+            'brand' => $vehicle->make ? ['@type' => 'Brand', 'name' => $vehicle->make] : null,
+            'model' => trim(collect([$vehicle->model, $vehicle->trim])->filter()->implode(' ')),
+            'offers' => [
+                '@type' => 'Offer',
+                'url' => \App\Support\WebsiteUrl::canonical($vehicle->publicUrl()),
+                'businessFunction' => 'http://purl.org/goodrelations/v1#LeaseOut',
+                'availability' => $vehicle->status === 'available' ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+                'priceCurrency' => 'EUR',
+                'price' => $weeklyPrice,
+                'priceSpecification' => [
+                    '@type' => 'UnitPriceSpecification',
+                    'priceCurrency' => 'EUR',
+                    'price' => $weeklyPrice,
+                    'unitCode' => 'WEE',
+                ],
+            ],
+        ]);
+    @endphp
+    <script type="application/ld+json">{!! \Illuminate\Support\Js::encode($product, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}</script>
+  @endif
 @endpush
 
 @section('content')
   @php
-      $galleryImages = $vehicle->galleryImageUrls();
-      $heroImage = $galleryImages[0] ?? asset('website/assets/car_sedan.png');
       $secondaryImages = collect($galleryImages)->slice(1, 4)->values();
       $contactModalId = 'vehicle-contact-modal-'.$vehicle->getKey();
   @endphp

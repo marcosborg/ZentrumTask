@@ -1,9 +1,8 @@
 @extends('website.layout')
-@section('title', $kit ? 'Media kit · Zentrum Ads' : 'Publicidade em viaturas TVDE para empresas | Zentrum Ads')
+@section('title', $kit ? 'Media kit · Zentrum Ads' : 'Publicidade em carros TVDE | Zentrum Ads')
 @push('head')
 <meta name="description" content="Anuncie em carros TVDE com a Zentrum Ads. Escolha formatos exteriores, regiões e duração e peça uma proposta para a sua empresa.">
 <meta property="og:description" content="Publicidade em movimento. Conheça os formatos e configure a sua campanha em viaturas TVDE.">
-<link rel="canonical" href="{{ url()->current() }}">
 <script type="application/ld+json">{!! json_encode(['@context'=>'https://schema.org','@type'=>'Service','name'=>'Zentrum Ads','serviceType'=>'Publicidade em viaturas TVDE','url'=>route('ads.index'),'provider'=>['@type'=>'Organization','name'=>'Zentrum TVDE']], JSON_UNESCAPED_SLASHES) !!}</script>
 @endpush
 @push('styles')

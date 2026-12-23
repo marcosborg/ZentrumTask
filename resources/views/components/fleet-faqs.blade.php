@@ -57,18 +57,12 @@
             <div class="fleet-card-grid">
               @foreach ($rowVehicles as $vehicle)
                 <div class="fleet-card-cell">
-                  <article class="fleet-product-card h-100" itemscope itemtype="https://schema.org/Product">
-                    <meta itemprop="name" content="{{ $vehicle->displayName() }}" />
-                    <meta itemprop="url" content="{{ $vehicle->publicUrl() }}" />
-                    <meta itemprop="brand" content="{{ $vehicle->make }}" />
-                    <meta itemprop="availability" content="{{ $vehicle->status === 'available' ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' }}" />
-
+                  <article class="fleet-product-card h-100">
                     <a href="{{ $vehicle->publicUrl() }}" class="fleet-product-link">
                       <div class="fleet-media">
                         <img
                           src="{{ $vehicle->primaryImageUrl() }}"
                           alt="{{ $vehicle->displayName() }}"
-                          itemprop="image"
                         />
                       </div>
 
@@ -77,7 +71,7 @@
                           <span class="fleet-status fleet-status--{{ $vehicle->websiteAvailabilityColor() }}">{{ $vehicle->websiteAvailabilityLabel() }}</span>
                         </div>
 
-                        <h4 class="fleet-product-title" itemprop="name">{{ $vehicle->displayName() }}</h4>
+                        <h4 class="fleet-product-title">{{ $vehicle->displayName() }}</h4>
 
                         @if ($vehicle->hasWeeklyRentalPrice())
                           <div class="fleet-product-price">

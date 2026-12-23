@@ -19,6 +19,91 @@ cleanup() {
     sudo rm -rf "$temporary_directory"
 }
 
+verify_candidate_seo() {
+    python3 - <<'PY'
+from html.parser import HTMLParser
+from http.client import HTTPConnection
+import json
+import xml.etree.ElementTree as ET
+
+host = "zentrum-tvde.com"
+paths = ["/", "/frota", "/slot", "/publicidade", "/aluguer-carrinhas"]
+
+
+def fetch(path):
+    connection = HTTPConnection("127.0.0.1", 8081, timeout=15)
+    try:
+        connection.request("GET", path, headers={"Host": host, "X-Forwarded-Proto": "https"})
+        response = connection.getresponse()
+        if response.status != 200:
+            raise SystemExit(f"SEO check failed: {path} returned HTTP {response.status}")
+        return response.read()
+    finally:
+        connection.close()
+
+
+def has_product(value):
+    if isinstance(value, list):
+        return any(has_product(child) for child in value)
+    if not isinstance(value, dict):
+        return False
+    types = value.get("@type", [])
+    if isinstance(types, str):
+        types = [types]
+    return any(t.rsplit("/", 1)[-1] == "Product" for t in types) or any(
+        has_product(child) for child in value.values()
+    )
+
+
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.canonicals = []
+        self.headings = 0
+        self.product = False
+        self.json_ld = False
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == "link" and "canonical" in attributes.get("rel", "").lower().split():
+            self.canonicals.append(attributes.get("href"))
+        if tag == "h1":
+            self.headings += 1
+        if any(t.endswith("/Product") for t in attributes.get("itemtype", "").split()):
+            self.product = True
+        if tag == "script":
+            self.json_ld = attributes.get("type") == "application/ld+json"
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self.json_ld = False
+
+    def handle_data(self, data):
+        if self.json_ld and has_product(json.loads(data)):
+            self.product = True
+
+
+ns = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+root = ET.fromstring(fetch("/sitemap.xml"))
+if root.tag != ns + "urlset":
+    raise SystemExit("SEO check failed: expected a sitemap URL set")
+locations = [node.text for node in root.findall(f"{ns}url/{ns}loc")]
+
+for path in paths:
+    expected = f"https://{host}{path}"
+    if locations.count(expected) != 1:
+        raise SystemExit(f"SEO check failed: missing or duplicate sitemap entry for {path}")
+    page = Page()
+    page.feed(fetch(path).decode("utf-8"))
+    page.close()
+    if page.canonicals != [expected] or page.headings != 1:
+        raise SystemExit(f"SEO check failed: {path} must have one self-canonical URL and one H1")
+    if path in ("/", "/frota") and page.product:
+        raise SystemExit(f"SEO check failed: keep Product markup on vehicle detail pages, not {path}")
+print("Candidate sitemap and five main pages passed SEO checks.")
+PY
+}
+
 start_container() {
     local name="$1"
     local image="$2"
@@ -107,6 +192,11 @@ for _ in {1..30}; do
 done
 
 curl --fail --silent --show-error http://127.0.0.1:8081/up >/dev/null
+if ! verify_candidate_seo; then
+    sudo docker rm --force "${WEB_CONTAINER}-candidate" >/dev/null
+    echo "SEO checks failed. Production traffic was not switched." >&2
+    exit 1
+fi
 sudo docker rm --force "${WEB_CONTAINER}-candidate" >/dev/null
 
 deployment_started=true

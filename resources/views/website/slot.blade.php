@@ -1,6 +1,6 @@
 @extends('website.layout')
 
-@section('title', 'SLOT com viatura própria | Zentrum TVDE')
+@section('title', 'SLOT TVDE com viatura própria | Zentrum TVDE')
 
 @push('head')
   <meta name="description" content="Trabalhe em TVDE com a sua viatura na Zentrum. SLOT Base a 30 € e Premium a 50 € por semana, IVA incluído, com gestão e benefícios de oficina." />
@@ -13,7 +13,7 @@
       <div class="row g-4 align-items-center">
         <div class="col-lg-8">
           <span class="tvde-eyebrow">SLOT · Viatura própria</span>
-          <h1 class="display-4 fw-bold">A sua viatura.<br>O apoio da Zentrum.</h1>
+          <h1 class="display-4 fw-bold">SLOT TVDE com a sua viatura.<br> O apoio da Zentrum.</h1>
           <p class="lead">Trabalhe em TVDE com a sua própria viatura, com gestão documental, integração Uber/Bolt e acompanhamento da operação.</p>
           <div class="d-flex flex-wrap gap-3">
             <a class="btn btn-primary" href="#packs">Comparar packs</a>

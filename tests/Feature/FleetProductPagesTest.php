@@ -11,6 +11,27 @@ use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
+beforeEach(function () {
+    $this->withoutVite();
+});
+
+function fleetProductSchemas(string $html): array
+{
+    preg_match_all('~<script\b[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>~is', $html, $scripts);
+    $products = [];
+
+    foreach ($scripts[1] as $json) {
+        $schema = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        foreach ($schema['@graph'] ?? [$schema] as $node) {
+            if (in_array('Product', (array) ($node['@type'] ?? []), true)) {
+                $products[] = $node;
+            }
+        }
+    }
+
+    return $products;
+}
+
 function createWebsiteLeadStage(): Stage
 {
     Board::query()->create([
@@ -60,8 +81,9 @@ it('shows tvde vehicles on the homepage and links to the product page', function
         'status' => 'maintenance',
     ]);
 
-    $this->get('/')
+    $home = $this->get('/')
         ->assertSuccessful()
+        ->assertDontSee('schema.org/Product', false)
         ->assertSee('Tesla Model 3 Long Range')
         ->assertSee('Tesla')
         ->assertSee('Disponivel')
@@ -70,6 +92,8 @@ it('shows tvde vehicles on the homepage and links to the product page', function
         ->assertSee(route('vehicle.index'), false)
         ->assertDontSee('BMW i4')
         ->assertSee(route('vehicle.show', ['vehicle' => $vehicle, 'slug' => $vehicle->publicSlug()]), false);
+
+    expect(fleetProductSchemas($home->getContent()))->toBeEmpty();
 
     $this->get(route('vehicle.show', ['vehicle' => $vehicle, 'slug' => $vehicle->publicSlug()]))
         ->assertSuccessful()
@@ -85,6 +109,67 @@ it('shows tvde vehicles on the homepage and links to the product page', function
         ->assertSee('Conheça esta viatura da frota TVDE da Zentrum e peça informações sobre disponibilidade e aluguer.')
         ->assertSee('application/ld+json', false);
 });
+
+it('marks up only the public weekly rental offer on the vehicle page', function (string $status, string $availability) {
+    $vehicle = Vehicle::factory()->create([
+        'source' => 'tvde',
+        'operation' => 'rental',
+        'status' => $status,
+        'trim' => 'Plus & Comfort',
+        'weekly_rental_price' => 325.50,
+        'vin' => '5YJ3E1EA7JF000001',
+        'notes' => 'Internal fleet information',
+    ]);
+    $imagePath = 'vehicle-website-photos/public-rental.jpg';
+    VehicleWebsitePhoto::query()->create([
+        'vehicle_id' => $vehicle->id,
+        'photo_path' => $imagePath,
+        'sort_order' => 1,
+    ]);
+
+    $response = $this->get($vehicle->publicUrl().'?utm_source=test')
+        ->assertSuccessful()
+        ->assertSee('325,50&euro;', false);
+    $products = fleetProductSchemas($response->getContent());
+
+    expect($products)->toHaveCount(1)
+        ->and($products[0]['name'])->toBe($vehicle->displayName())
+        ->and($products[0]['image'])->toBe([Storage::disk('public')->url($imagePath)])
+        ->and($products[0]['offers'])->toMatchArray([
+            '@type' => 'Offer',
+            'url' => 'https://zentrum-tvde.com'.parse_url($vehicle->publicUrl(), PHP_URL_PATH),
+            'businessFunction' => 'http://purl.org/goodrelations/v1#LeaseOut',
+            'availability' => 'https://schema.org/'.$availability,
+            'priceCurrency' => 'EUR',
+            'price' => 325.50,
+        ])
+        ->and($products[0]['offers']['priceSpecification'])->toMatchArray([
+            '@type' => 'UnitPriceSpecification',
+            'unitCode' => 'WEE',
+            'priceCurrency' => 'EUR',
+            'price' => 325.50,
+        ])
+        ->and(json_encode($products))->not->toContain($vehicle->license_plate, $vehicle->vin, $vehicle->notes);
+})->with([
+    'available' => ['available', 'InStock'],
+    'allocated' => ['allocated', 'OutOfStock'],
+]);
+
+it('keeps vehicles without a positive weekly rental price online without a product snippet', function (?int $price) {
+    $vehicle = Vehicle::factory()->create([
+        'source' => 'tvde',
+        'operation' => 'rental',
+        'status' => 'available',
+        'weekly_rental_price' => $price,
+    ]);
+
+    $response = $this->get($vehicle->publicUrl())
+        ->assertSuccessful()
+        ->assertSee($vehicle->displayName())
+        ->assertDontSee('schema.org/Product', false);
+
+    expect(fleetProductSchemas($response->getContent()))->toBeEmpty();
+})->with([null, 0]);
 
 it('does not show non tvde vehicles publicly', function () {
     $vehicle = Vehicle::query()->create([
@@ -142,14 +227,21 @@ it('shows all tvde vehicles on the full fleet page including unavailable ones', 
         'status' => 'available',
     ]);
 
-    $this->get(route('vehicle.index'))
+    $listing = $this->get(route('vehicle.index'))
         ->assertSuccessful()
+        ->assertSee('<title>Aluguer de carros para TVDE | Zentrum TVDE</title>', false)
+        ->assertSee('<h1 class="fleet-index-title">Aluguer de carros para TVDE</h1>', false)
+        ->assertSee('<meta name="description" content="Consulte os carros disponíveis para aluguer TVDE', false)
+        ->assertSee(route('slot.show'), false)
+        ->assertDontSee('schema.org/Product', false)
         ->assertSee($availableVehicle->displayName())
         ->assertSee($unavailableVehicle->displayName())
         ->assertSee('Disponivel')
         ->assertSee('Indisponivel')
         ->assertSee('410,00&euro;', false)
         ->assertDontSee('Audi Q4');
+
+    expect(fleetProductSchemas($listing->getContent()))->toBeEmpty();
 });
 
 it('prefers website gallery photos over operational vehicle photos on public pages', function () {
@@ -168,10 +260,17 @@ it('prefers website gallery photos over operational vehicle photos on public pag
         'sort_order' => 1,
     ]);
 
-    $this->get(route('vehicle.show', ['vehicle' => $vehicle, 'slug' => $vehicle->publicSlug()]))
+    $imageUrl = Storage::disk('public')->url('vehicle-website-photos/site-leaf.jpg');
+    $response = $this->get(route('vehicle.show', ['vehicle' => $vehicle, 'slug' => $vehicle->publicSlug()]))
         ->assertSuccessful()
         ->assertDontSee('Ficha publica da viatura TVDE')
-        ->assertSee(Storage::disk('public')->url('vehicle-website-photos/site-leaf.jpg'), false);
+        ->assertSee('property="og:image" content="'.$imageUrl.'"', false)
+        ->assertSee('name="twitter:image" content="'.$imageUrl.'"', false)
+        ->assertSee('src="'.$imageUrl.'"', false);
+
+    expect(substr_count($response->getContent(), 'property="og:image"'))->toBe(1)
+        ->and(substr_count($response->getContent(), 'name="twitter:image"'))->toBe(1)
+        ->and(substr_count($response->getContent(), 'property="og:title"'))->toBe(1);
 });
 
 it('exposes rental and slot offers with a dedicated public slot page', function () {

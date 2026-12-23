@@ -1,6 +1,6 @@
 @extends('website.layout')
-@section('title', 'Aluguer de carrinhas para mercadorias e mudanças | Zentrum')
-@push('head')<meta name="description" content="Aluguer de carrinhas à hora para mercadorias e mudanças, com ou sem motorista. Consulte características, preços e disponibilidade.">@endpush
+@section('title', 'Aluguer de carrinhas para mudanças | Zentrum TVDE')
+@push('head')<meta name="description" content="Aluguer de carrinhas para mudanças e mercadorias em Santa Maria da Feira, com ou sem motorista. Consulte capacidade, disponibilidade e condições.">@endpush
 @push('styles') @vite('resources/css/van-rentals.css') @endpush
 @section('content')
 <main class="van-area">
