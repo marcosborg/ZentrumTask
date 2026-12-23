@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\CmsPage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -51,7 +52,22 @@ it('preserves SEO on each main public landing page', function (string $path, str
     ['/slot', 'SLOT TVDE com viatura própria | Zentrum TVDE'],
     ['/publicidade', 'Publicidade em carros TVDE | Zentrum Ads'],
     ['/aluguer-carrinhas', 'Aluguer de carrinhas para mudanças | Zentrum TVDE'],
+    ['/blog', 'Notícias e dicas para motoristas TVDE | Zentrum TVDE'],
 ]);
+
+it('keeps the CMS banner as the only H1 without changing stored content', function (): void {
+    $body = '<h1 class="intro"><strong>Contactos</strong></h1><p>Texto</p>';
+    $page = CmsPage::factory()->create([
+        'title' => 'Contactos', 'meta_title' => 'Contactos | Zentrum TVDE', 'body' => $body, 'is_active' => true,
+    ]);
+
+    $response = $this->get('/cms/'.$page->id.'/contactos')->assertOk()
+        ->assertSee('<title>Contactos | Zentrum TVDE</title>', false)
+        ->assertSee('<h2 class="intro"><strong>Contactos</strong></h2>', false);
+
+    expect(substr_count($response->getContent(), '<h1'))->toBe(1)
+        ->and($page->fresh()->body)->toBe($body);
+});
 
 it('consolidates the media kit but retains blog pagination', function (): void {
     $this->get('/publicidade/media-kit')->assertOk()

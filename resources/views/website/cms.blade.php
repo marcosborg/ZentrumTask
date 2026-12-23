@@ -1,6 +1,6 @@
 @extends('website.layout')
 
-@section('title', ($page->meta_title ?? $page->title) . ' | Zentrum TVDE')
+@section('title', \Illuminate\Support\Str::finish(trim($page->meta_title ?: $page->title), ' | Zentrum TVDE'))
 
 @push('head')
   @if ($page->meta_description)
@@ -41,7 +41,8 @@
               </figure>
             @endif
             <div class="cms-body text-dark" style="line-height: 1.8; font-size: 1.05rem;">
-              {!! $page->body !!}
+              {{-- The page heading is already rendered in the banner. --}}
+              {!! preg_replace('~(<\/?)h1(?=[\s>])~i', '$1h2', (string) $page->body) !!}
             </div>
           </article>
         </div>

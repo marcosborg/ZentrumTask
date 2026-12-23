@@ -1,16 +1,16 @@
 @extends('website.layout')
 
-@section('title', 'Noticias - Zentrum TVDE')
+@section('title', 'Notícias e dicas para motoristas TVDE | Zentrum TVDE')
 
 @push('head')
-  <meta name="description" content="Noticias e novidades da Zentrum TVDE para motoristas e parceiros." />
+  <meta name="description" content="Acompanhe as novidades da Zentrum TVDE e consulte dicas para motoristas e parceiros sobre a atividade TVDE em Portugal." />
 @endpush
 
 @section('content')
   <section class="container pb-4 section-gap">
     <div class="blog-page-header">
-      <h2 class="mb-2">Noticias</h2>
-      <p class="text-muted">Conteudos, novidades e dicas para quem trabalha com TVDE.</p>
+      <h1 class="h2 mb-2">Notícias e dicas para motoristas TVDE</h1>
+      <p class="text-muted">Novidades da Zentrum e informações para quem trabalha em TVDE.</p>
     </div>
 
     <div class="row g-4">
@@ -35,7 +35,7 @@
           </a>
         </div>
       @empty
-        <div class="col-12 text-muted">Ainda nao existem noticias publicadas.</div>
+        <div class="col-12 text-muted">Ainda não existem notícias publicadas.</div>
       @endforelse
     </div>
 
